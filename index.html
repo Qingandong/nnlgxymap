@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>校园3D导航 · 演示版</title>
+<style>
+  :root{
+    --paper:#f6f3eb; --card:#fffdf7; --ink:#2c2b26; --muted:#7a776c;
+    --olive:#6f7d52; --line:#ddd6c6;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;overflow-x:hidden;}
+  #map{position:fixed;inset:0}
+  .serif{font-family:Georgia,"Noto Serif SC","Songti SC","SimSun",serif}
+
+  #topbar{position:fixed;top:0;left:0;right:0;height:56px;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px;
+    background:rgba(246,243,235,.95);border-bottom:1px solid var(--line);}
+  #topbar h1{font-size:17px;margin:0;letter-spacing:1px}
+  #campusName{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+  .topbtns{display:flex;gap:6px}
+  .btn{border:1px solid var(--line);background:var(--card);color:var(--ink);
+    padding:6px 10px;font-size:12px;border-radius:4px;cursor:pointer;}
+  .btn:active{background:#efeadd}
+  .btn.on{background:var(--olive);color:#fff;border-color:var(--olive)}
+
+  #statusChip{position:fixed;top:66px;right:12px;z-index:20;cursor:pointer;
+    font-size:11px;padding:4px 10px;background:var(--card);
+    border:1px solid var(--line);border-left:3px solid var(--olive);border-radius:4px;}
+
+  #panel{position:fixed;left:12px;top:66px;bottom:12px;width:330px;z-index:15;
+    display:flex;flex-direction:column;background:var(--card);
+    border:1px solid var(--line);border-left:4px solid var(--olive);border-radius:6px;
+    box-shadow:0 2px 10px rgba(44,43,38,.08);}
+  .panel-head{padding:10px;border-bottom:1px solid var(--line)}
+  #searchInput{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:4px;
+    font-size:13px;background:#fff;color:var(--ink);}
+  #chips{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .chip{font-size:11px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;
+    background:transparent;cursor:pointer;color:var(--muted);}
+  .chip.on{background:var(--olive);color:#fff;border-color:var(--olive)}
+  #poiList{flex:1;overflow:auto;padding:4px 0}
+  .poi-row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;
+    padding:8px 12px;cursor:pointer;border-bottom:1px dashed var(--line);}
+  .poi-row:hover{background:#f1ede1}
+  .poi-name{font-size:13px;font-weight:600}
+  .poi-addr{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.4}
+  .poi-cat{font-size:10px;color:var(--olive);border:1px solid var(--olive);
+    padding:1px 6px;border-radius:999px;white-space:nowrap;flex-shrink:0;}
+  .list-note{padding:10px 12px;font-size:11px;color:var(--muted);line-height:1.6}
+  #routeBox{border-top:1px solid var(--line);padding:8px 10px;max-height:38%;overflow:auto}
+  #routeSummary{font-size:12px;font-weight:600;color:var(--olive);margin-bottom:4px;line-height:1.5}
+  #routePanel{font-size:12px;line-height:1.6}
+  .panel-foot{padding:7px 10px;border-top:1px solid var(--line);font-size:10px;color:var(--muted);line-height:1.5}
+  #bldToggle{display:flex;gap:6px;align-items:center;padding:8px 10px;
+    border-top:1px solid var(--line);font-size:11px;color:var(--muted);cursor:pointer;}
+
+  #toast[hidden]{display:none}
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:60;
+    background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:4px;
+    font-size:12px;max-width:82vw;line-height:1.5;}
+
+  .overlay{position:fixed;inset:0;background:rgba(44,43,38,.45);z-index:100;
+    display:flex;align-items:center;justify-content:center;padding:16px;}
+  .overlay[hidden]{display:none}
+  .overlay-card{background:var(--card);border-left:5px solid var(--olive);border-radius:6px;
+    max-width:540px;width:100%;min-width:0;padding:22px 24px;box-shadow:0 8px 30px rgba(0,0,0,.25);
+    max-height:88vh;overflow:auto;}
+  .overlay-card li{overflow-wrap:anywhere}
+  .overlay-card h2{font-size:19px;margin:0 0 10px}
+  .overlay-card ol{padding-left:18px;font-size:13px;line-height:1.9;margin:8px 0}
+  .overlay-card code{background:#efeadd;padding:1px 5px;border-radius:3px;font-size:12px;word-break:break-all}
+  .overlay-card .note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.7}
+
+  .poi-marker{display:flex;align-items:center;gap:4px}
+  .poi-dot{width:10px;height:10px;border-radius:50%;background:var(--olive);
+    border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);flex-shrink:0;}
+  .poi-label{font-size:11px;background:rgba(255,253,247,.92);border:1px solid var(--line);
+    padding:1px 5px;border-radius:3px;color:var(--ink);white-space:nowrap;}
+  .my-dot{width:14px;height:14px;border-radius:50%;background:#3b6ea5;border:3px solid #fff;
+    box-shadow:0 0 0 4px rgba(59,110,165,.25);}
+
+  @media (max-width:720px){
+    #topbar{height:50px;padding:0 10px}
+    #topbar h1{font-size:15px}
+    .btn{padding:5px 8px;font-size:11px}
+    #statusChip{top:58px;right:8px}
+    #panel{left:0;right:0;top:auto;bottom:0;width:auto;max-height:46vh;
+      border-radius:10px 10px 0 0;border-left:1px solid var(--line);
+      border-top:4px solid var(--olive);}
+    #toast{bottom:calc(46vh + 12px)}
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header id="topbar">
+  <div>
+    <h1 class="serif">校园3D导航</h1>
+    <span id="campusName">正在识别校区…</span>
+  </div>
+  <div class="topbtns">
+    <button class="btn" id="btnLocate">定位</button>
+    <button class="btn" id="btnPitch">俯视</button>
+    <button class="btn" id="btnClear">清除路线</button>
+  </div>
+</header>
+
+<div id="statusChip" title="点按重新定位">未定位</div>
+
+<aside id="panel">
+  <div class="panel-head">
+    <input id="searchInput" type="search" placeholder="搜索目的地，如：图书馆 / 食堂">
+    <div id="chips">
+      <button class="chip on" data-cat="全部">全部</button>
+      <button class="chip" data-cat="教学">教学</button>
+      <button class="chip" data-cat="生活">生活</button>
+      <button class="chip" data-cat="图书馆">图书馆</button>
+      <button class="chip" data-cat="运动">运动</button>
+    </div>
+  </div>
+  <div id="poiList"></div>
+  <div id="routeBox" hidden>
+    <div id="routeSummary"></div>
+    <div id="routePanel"></div>
+  </div>
+  <div class="panel-foot">POI 来自高德实时搜索，收录以高德为准。点击列表项、POI 标注或地图任意位置，即从当前位置发起步行导航。</div>
+  <label id="bldToggle"><input type="checkbox" id="chkBuildings" checked> 显示示例3D楼块（位置为演示占位，非真实建筑）</label>
+</aside>
+
+<div id="toast" hidden></div>
+
+<div class="overlay" id="setupOverlay">
+  <div class="overlay-card">
+    <h2 class="serif">最后一步：填入高德 Key</h2>
+    <p style="font-size:13px;line-height:1.7;margin:6px 0">页面已按学校坐标（108.19, 23.16）配置完毕，填入密钥即可使用：</p>
+    <ol>
+      <li>用记事本或 VS Code 打开本文件，找到脚本开头两行：<br>
+        <code>const AMAP_KEY = "在这里填你的Key";</code><br>
+        <code>const SECURITY_CODE = "在这里填你的安全密钥";</code></li>
+      <li>登录 lbs.amap.com 控制台 → 应用管理，复制「Web端(JS API)」的 Key 和安全密钥，替换引号内文字（保留引号）。</li>
+      <li>保存后刷新页面。手机访问请部署到 HTTPS 环境（如云主机），浏览器才允许定位。</li>
+    </ol>
+    <p class="note">尚未申请？流程：注册高德开放平台 → 成为个人开发者并实名认证 → 创建应用 → 添加 Key（服务平台务必选「Web端(JS API)」），约 10 分钟，Key 即时生效。</p>
+  </div>
+</div>
+
+<div class="overlay" id="errorOverlay" hidden>
+  <div class="overlay-card">
+    <h2 class="serif">地图加载失败</h2>
+    <p id="errorDetail" style="font-size:13px;line-height:1.7"></p>
+    <p class="note">逐项排查：Key 类型是否为「Web端(JS API)」；安全密钥是否与 Key 配套且在加载前配置；控制台是否设置了域名白名单；网络能否访问 webapi.amap.com。</p>
+    <button class="btn" onclick="location.reload()">重试</button>
+  </div>
+</div>
+
+<pre id="errlog" hidden></pre>
+
+<script>
+/* ============================================================
+   校园3D导航 · 演示版（高德 JS API 2.0 + Loca 2.0）
+   下面两行是唯一需要修改的地方：填入你申请的 Key 和安全密钥
+   ============================================================ */
+const AMAP_KEY = "597d6a38356bec61428c676e70f1f619";
+const SECURITY_CODE = "ed43c2737341e1d2a64109f3a8f4b6b9";
+
+const CENTER = [108.19, 23.16];   // 学校中心坐标（GCJ-02，高德坐标拾取器取值）
+const CITY = "南宁";
+
+/* ---------- 基础工具与错误收集 ---------- */
+window.__errors = [];
+function logErr(m){
+  window.__errors.push(String(m));
+  var el = document.getElementById("errlog");
+  if(el) el.textContent = window.__errors.join("\n");
+}
+window.addEventListener("error", function(e){ logErr(e.message || e.error); });
+window.addEventListener("unhandledrejection", function(e){ logErr("Promise: " + e.reason); });
+
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function toast(msg){
+  var t = $("toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(t._h);
+  t._h = setTimeout(function(){ t.hidden = true; }, 2600);
+}
+function isPlaceholder(v){
+  return !v || v.indexOf("在这里填") > -1 || v.indexOf("你的") > -1;
+}
+function showError(msg){
+  $("errorDetail").textContent = msg;
+  $("errorOverlay").hidden = false;
+}
+
+/* ---------- 全局状态 ---------- */
+var map = null, geo = null, walking = null, ps = null, ac = null;
+var loca = null, bldLayer = null, bldTexts = [];
+var myPos = null, myMarker = null, destMarker = null, mapReady = false;
+var pois = [], currentCat = "全部", searchMode = false, pitchHigh = true;
+
+/* ---------- 启动 ---------- */
+if(isPlaceholder(AMAP_KEY) || isPlaceholder(SECURITY_CODE)){
+  $("setupOverlay").hidden = false;
+}else{
+  $("setupOverlay").hidden = true;
+  loadAmap();
+}
+
+function loadAmap(){
+  window._AMapSecurityConfig = { securityJsCode: SECURITY_CODE };
+  var s = document.createElement("script");
+  s.src = "https://webapi.amap.com/maps?v=2.0&key=" + encodeURIComponent(AMAP_KEY);
+  s.onload = function(){
+    if(typeof AMap === "undefined"){
+      showError("JS API 脚本已下载但未初始化，请检查 Key 是否为「Web端(JS API)」类型。");
+      return;
+    }
+    initMap();
+  };
+  s.onerror = function(){ showError("无法加载高德 JS API 脚本，请检查网络后重试。"); };
+  document.head.appendChild(s);
+}
+
+function initMap(){
+  map = new AMap.Map("map", {
+    viewMode: "3D",
+    pitch: 55,
+    zoom: 17,
+    center: CENTER,
+    zooms: [3, 20],
+    mapStyle: "amap://styles/whitesmoke"
+  });
+  map.on("complete", function(){ mapReady = true; });
+  setTimeout(function(){
+    if(!mapReady){
+      showError("地图 15 秒内未完成加载。常见原因：Key 类型选错（须为 Web端 JS API）、安全密钥未配置或不匹配、域名白名单限制、网络不通。");
+    }
+  }, 15000);
+  map.on("click", function(e){ navigateTo(e.lnglat, "地图选点"); });
+  AMap.plugin(
+    ["AMap.Geolocation", "AMap.Walking", "AMap.PlaceSearch", "AMap.AutoComplete", "AMap.Geocoder"],
+    initPlugins
+  );
+  loadLoca();
+}
+
+function initPlugins(){
+  geo = new AMap.Geolocation({
+    enableHighAccuracy: true, timeout: 10000, convert: true,
+    showButton: false, showMarker: false, showCircle: false,
+    panToLocation: false, zoomToAccuracy: false
+  });
+  walking = new AMap.Walking({ map: map, panel: "routePanel", autoFitView: true });
+  ps = new AMap.PlaceSearch({ city: CITY, citylimit: true, pageSize: 20, extensions: "all" });
+  ac = new AMap.AutoComplete({ city: CITY, citylimit: true });
+  bindUI();
+  identifyCampus();
+  loadPois();
+  locate();
+}
+
+/* ---------- 校区识别与 POI ---------- */
+function identifyCampus(){
+  function pick(r){
+    if(!(r && r.poiList && r.poiList.pois)) return "";
+    var hit = r.poiList.pois.filter(function(p){
+      return /学院|大学|职业|学校/.test(p.name);
+    })[0];
+    return hit ? hit.name : "";
+  }
+  function finish(name){
+    $("campusName").textContent = name ? (name + " 一带") : "中心坐标 108.19, 23.16";
+  }
+  ps.searchNearBy("大学", CENTER, 2500, function(s1, r1){
+    var n = pick(r1);
+    if(n){ finish(n); return; }
+    ps.searchNearBy("学院", CENTER, 2500, function(s2, r2){
+      finish(pick(r2));
+    });
+  });
+}
+
+function loadPois(){
+  var groups = [
+    ["教学楼", "教学"], ["食堂", "生活"], ["宿舍", "生活"],
+    ["图书馆", "图书馆"], ["体育场", "运动"], ["体育馆", "运动"]
+  ];
+  var i = 0;
+  (function next(){
+    if(i >= groups.length){
+      renderPois(); addPoiMarkers();
+      if($("campusName").textContent.indexOf("中心坐标") > -1){
+        var hit = pois.filter(function(p){ return /学院|大学|学校/.test(p.name); })[0];
+        if(hit) $("campusName").textContent = hit.name + " 一带";
+      }
+      return;
+    }
+    var g = groups[i++];
+    ps.searchNearBy(g[0], CENTER, 1800, function(status, result){
+      if(status === "complete" && result.poiList && result.poiList.pois){
+        result.poiList.pois.forEach(function(p){
+          if(!p.location) return;
+          var key = p.name + "|" + p.location.toString();
+          if(pois.some(function(x){ return x.key === key; })) return;
+          pois.push({
+            key: key, name: p.name, loc: p.location,
+            cat: g[1], addr: String(p.address || ""), marker: null
+          });
+        });
+      }
+      next();
+    });
+  })();
+}
+
+function addPoiMarkers(){
+  pois.forEach(function(p){
+    var m = new AMap.Marker({
+      position: p.loc, map: map, zIndex: 110,
+      offset: new AMap.Pixel(-7, -7),
+      content: '<div class="poi-marker"><span class="poi-dot"></span><span class="poi-label">' + esc(p.name) + '</span></div>'
+    });
+    m.on("click", function(){ navigateTo(p.loc, p.name); });
+    p.marker = m;
+  });
+  filterMarkers();
+}
+
+function filterMarkers(){
+  pois.forEach(function(p){
+    if(!p.marker) return;
+    var show = (currentCat === "全部" || p.cat === currentCat);
+    p.marker.setMap(show ? map : null);
+  });
+}
+
+function renderPois(){
+  searchMode = false;
+  var list = pois.filter(function(p){
+    return currentCat === "全部" || p.cat === currentCat;
+  });
+  if(!list.length){
+    $("poiList").innerHTML = '<div class="list-note">该类别附近暂未搜到 POI（以高德实际收录为准），可换个类别或直接在地图上点选目的地。</div>';
+    return;
+  }
+  $("poiList").innerHTML = list.map(function(p){
+    return '<div class="poi-row" data-key="' + esc(p.key) + '">' +
+      '<div><div class="poi-name">' + esc(p.name) + '</div>' +
+      '<div class="poi-addr">' + esc(p.addr) + '</div></div>' +
+      '<span class="poi-cat">' + esc(p.cat) + '</span></div>';
+  }).join("");
+}
+
+function renderTips(tips){
+  searchMode = true;
+  if(!tips.length){
+    $("poiList").innerHTML = '<div class="list-note">未搜到相关地点，换个关键词试试。</div>';
+    return;
+  }
+  $("poiList").innerHTML = tips.map(function(t){
+    return '<div class="poi-row" data-loc="' + t.location.lng + ',' + t.location.lat + '" data-name="' + esc(t.name) + '">' +
+      '<div><div class="poi-name">' + esc(t.name) + '</div>' +
+      '<div class="poi-addr">' + esc(t.district || "") + '</div></div>' +
+      '<span class="poi-cat">搜索</span></div>';
+  }).join("");
+}
+
+/* ---------- 定位与导航 ---------- */
+function locate(){
+  if(!geo) return;
+  $("statusChip").textContent = "定位中…";
+  geo.getCurrentPosition(function(status, result){
+    if(status === "complete"){
+      myPos = result.position;
+      $("statusChip").textContent = "已定位 · 精度约 " + Math.round(result.accuracy || 0) + " 米";
+      if(myMarker) myMarker.setMap(null);
+      myMarker = new AMap.Marker({
+        position: myPos, map: map, zIndex: 200,
+        offset: new AMap.Pixel(-10, -10),
+        content: '<div class="my-dot"></div>'
+      });
+      map.setCenter(myPos);
+    }else{
+      $("statusChip").textContent = "定位失败 · 点按重试";
+      toast("定位失败：" + (result && result.message ? result.message : "请检查 HTTPS 环境与定位权限"));
+    }
+  });
+}
+
+function navigateTo(dest, name){
+  if(!map || !walking){ toast("地图初始化中，请稍候"); return; }
+  var start = myPos || map.getCenter();
+  if(!myPos) toast("尚未定位成功，暂以地图中心为起点");
+  if(destMarker) destMarker.setMap(null);
+  destMarker = new AMap.Marker({
+    position: dest, map: map, zIndex: 150,
+    label: { content: esc(name), direction: "top" }
+  });
+  $("routeBox").hidden = false;
+  $("routeSummary").textContent = "正在规划步行路线…";
+  walking.search(start, dest, function(status, result){
+    if(status === "complete" && result.routes && result.routes.length){
+      var r = result.routes[0];
+      $("routeSummary").textContent = "步行 " + (r.distance / 1000).toFixed(1) +
+        " 公里 · 约 " + Math.max(1, Math.round(r.time / 60)) + " 分钟 → " + name;
+    }else{
+      $("routeSummary").textContent = "路线规划失败（" + status + "），可点击地图其他位置重试";
+    }
+  });
+}
+
+/* ---------- 示例 3D 楼块（Loca） ----------
+   下面数组为演示占位数据：位置是围绕中心坐标的虚构偏移，仅用于展示
+   「轮廓 + 高度拉伸成 3D 楼块」的机制。拿到学校总平图后，把每栋真实
+   建筑的轮廓多边形替换进来（properties.height 为建筑高度，单位米）。 */
+function sampleBuildings(){
+  function box(lng, lat, w, d, h, name){
+    var dx = w / 2 / (111320 * Math.cos(lat * Math.PI / 180));
+    var dy = d / 2 / 110540;
+    return {
+      type: "Feature",
+      properties: { name: name, height: h, center: [lng, lat] },
+      geometry: { type: "Polygon", coordinates: [[
+        [lng - dx, lat - dy], [lng + dx, lat - dy],
+        [lng + dx, lat + dy], [lng - dx, lat + dy],
+        [lng - dx, lat - dy]
+      ]] }
+    };
+  }
+  return { type: "FeatureCollection", features: [
+    box(108.1908, 23.1606, 60, 25, 24, "示例·教学楼A"),
+    box(108.1894, 23.1610, 55, 22, 22, "示例·教学楼B"),
+    box(108.1902, 23.1592, 45, 40, 30, "示例·图书馆"),
+    box(108.1890, 23.1596, 40, 30, 12, "示例·食堂"),
+    box(108.1914, 23.1598, 50, 18, 21, "示例·宿舍1号楼")
+  ] };
+}
+
+function loadLoca(){
+  var s = document.createElement("script");
+  s.src = "https://webapi.amap.com/loca?v=2.0.0&key=" + encodeURIComponent(AMAP_KEY);
+  s.onload = function(){
+    if(typeof Loca === "undefined"){ disableBld("Loca 未初始化"); return; }
+    buildBld();
+  };
+  s.onerror = function(){ disableBld("Loca 脚本加载失败"); };
+  document.head.appendChild(s);
+}
+
+function disableBld(msg){
+  var chk = $("chkBuildings");
+  chk.checked = false; chk.disabled = true;
+  $("bldToggle").lastChild.textContent = " 示例3D楼块不可用（" + msg + "）";
+}
+
+function buildBld(){
+  var data = sampleBuildings();
+  loca = new Loca.Container({ map: map });
+  var src = new Loca.GeoJSONSource({ data: data });
+  bldLayer = new Loca.PolygonLayer({
+    loca: loca, zIndex: 120, opacity: 0.92, hasSide: true, zooms: [2, 22]
+  });
+  bldLayer.setSource(src);
+  bldLayer.setStyle({
+    topColor: "#eae5d7",
+    sideColor: "#cdc6b2",
+    height: function(i, f){ return f.properties.height; }
+  });
+  loca.add(bldLayer);
+  data.features.forEach(function(f){
+    var t = new AMap.Text({
+      text: f.properties.name, position: f.properties.center,
+      anchor: "center", map: map, zIndex: 130,
+      style: {
+        "font-size": "10px", "color": "#7a776c",
+        "background-color": "rgba(255,253,247,.85)",
+        "border": "1px solid #ddd6c6", "border-radius": "3px",
+        "padding": "1px 4px"
+      }
+    });
+    bldTexts.push(t);
+  });
+}
+
+function toggleBld(on){
+  if(!bldLayer) return;
+  try{ on ? bldLayer.show() : bldLayer.hide(); }catch(e){ logErr(e.message); }
+  bldTexts.forEach(function(t){ t.setMap(on ? map : null); });
+}
+
+/* ---------- 界面绑定 ---------- */
+function bindUI(){
+  $("btnLocate").onclick = locate;
+  $("statusChip").onclick = locate;
+  $("btnPitch").onclick = function(){
+    pitchHigh = !pitchHigh;
+    map.setPitch(pitchHigh ? 55 : 0);
+    this.textContent = pitchHigh ? "俯视" : "3D";
+    this.classList.toggle("on", !pitchHigh);
+  };
+  $("btnClear").onclick = function(){
+    walking.clear();
+    $("routeBox").hidden = true;
+    if(destMarker){ destMarker.setMap(null); destMarker = null; }
+  };
+  $("chkBuildings").onchange = function(){ toggleBld(this.checked); };
+
+  Array.prototype.forEach.call(document.querySelectorAll(".chip"), function(chip){
+    chip.onclick = function(){
+      currentCat = this.dataset.cat;
+      document.querySelectorAll(".chip").forEach(function(c){ c.classList.remove("on"); });
+      this.classList.add("on");
+      $("searchInput").value = "";
+      renderPois();
+      filterMarkers();
+    };
+  });
+
+  $("poiList").addEventListener("click", function(e){
+    var row = e.target.closest(".poi-row");
+    if(!row) return;
+    if(row.dataset.loc){
+      var parts = row.dataset.loc.split(",");
+      var loc = new AMap.LngLat(parseFloat(parts[0]), parseFloat(parts[1]));
+      map.setCenter(loc);
+      navigateTo(loc, row.dataset.name);
+    }else{
+      var p = pois.filter(function(x){ return x.key === row.dataset.key; })[0];
+      if(p) navigateTo(p.loc, p.name);
+    }
+  });
+
+  var searchTimer = null;
+  $("searchInput").addEventListener("input", function(){
+    var kw = this.value.trim();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function(){
+      if(!kw){ renderPois(); return; }
+      ac.search(kw, function(status, result){
+        var tips = (status === "complete" && result.tips) ? result.tips.filter(function(t){
+          return t.location && t.location.lng;
+        }) : [];
+        renderTips(tips);
+      });
+    }, 300);
+  });
+}
+</script>
+</body>
+</html>
